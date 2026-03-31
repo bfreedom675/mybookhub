@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌸 MyBookHub</title>
+
+<style>
+:root{
+    --bg:#fdf7fb;
+    --panel:#fff0f6;
+    --accent:#e6b3cc;
+    --accent-strong:#d98bb3;
+    --text:#5a4a52;
+}
+
+body{margin:0;font-family:Arial;background:var(--bg);color:var(--text);} 
+header{background:linear-gradient(135deg,#f3c6e0,#e6b3ff);padding:15px;text-align:center;} 
+.container{display:flex;} 
+.sidebar{width:260px;background:var(--panel);height:100vh;padding:15px;} 
+.sidebar button{width:100%;margin:5px 0;padding:8px;border:none;border-radius:8px;background:var(--accent);color:white;cursor:pointer;} 
+.main{flex:1;padding:20px;} 
+.book{background:white;padding:15px;margin-bottom:12px;border-radius:12px;border-left:5px solid var(--accent);} 
+.toolbar button{margin:3px;padding:5px 8px;border:none;border-radius:6px;background:#f8cadd;cursor:pointer;} 
+.controls button{margin-top:8px;padding:6px 10px;border:none;border-radius:6px;background:#f8cadd;cursor:pointer;} 
+.note{background:#fff0f6;margin-top:8px;padding:8px;border-radius:8px;} 
+input, textarea{width:100%;margin:6px 0;padding:8px;border-radius:8px;border:1px solid #f0d4e4;} 
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>🌸 MyBookHub</h1>
+<p>Каталог авторів і книг (Firebase Sync)</p>
+</header>
+
+<div class="container">
+
+<div class="sidebar">
+<h3>➕ Додати автора</h3>
+<input id="authorName" placeholder="Ім'я автора">
+<button onclick="addAuthor()">Додати</button>
+
+<h3>📚 Автори</h3>
+<div id="authorsList"></div>
+
+<hr>
+<button onclick="exportData()">⬇️ Експорт</button>
+<input type="file" onchange="importData(event)">
+</div>
+
+<div class="main">
+<h2 id="currentAuthor">Оберіть автора</h2>
+
+<div id="bookForm" style="display:none;">
+<input id="bookTitle" placeholder="Назва книги">
+<input id="bookYear" placeholder="Рік">
+<textarea id="bookDesc" placeholder="Опис"></textarea>
+<button onclick="addBook()">Додати книгу</button>
+</div>
+
+<div id="books"></div>
+</div>
+
+</div>
+
+<!-- ================= FIREBASE ================= -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  getDoc
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+// 🔥 ТВОЯ Firebase config
+const firebaseConfig = {
+  apiKey: "AIzaSyB-dYBruViTm3hxGFRZmH7Veo4SDBtYEZk",
+  authDomain: "mybookhub-3fcb5.firebaseapp.com",
+  projectId: "mybookhub-3fcb5",
+  storageBucket: "mybookhub-3fcb5.firebasestorage.app",
+  messagingSenderId: "531063295258",
+  appId: "1:531063295258:web:ef50c19cc47b677feef0a3",
+  measurementId: "G-FYX11CSWQT"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// ☁️ SAVE
+window.saveCloud = async function(data){
+  await setDoc(doc(db, "bookhub", "main"), { data });
+};
+
+// ☁️ LOAD
+window.loadCloud = async function(){
+  const snap = await getDoc(doc(db, "bookhub", "main"));
+  return snap.exists() ? snap.data().data : [];
+};
+</script>
+
+<!-- ================= APP LOGIC ================= -->
+<script>
+let data = [];
+let currentAuthorIndex = null;
+
+// 🚀 INIT (load from Firebase)
+async function init(){
+  data = await loadCloud() || [];
+  renderAuthors();
+}
+
+// 💾 SAVE
+async function save(){
+  await saveCloud(data);
+}
+
+// ---------- EXPORT / IMPORT ----------
+function exportData(){
+let blob = new Blob([JSON.stringify(data)], {type:"application/json"});
+let a = document.createElement('a');
+a.href = URL.createObjectURL(blob);
+a.download = 'bookhub.json';
+a.click();
+}
+
+function importData(e){
+let file = e.target.files[0];
+let reader = new FileReader();
+reader.onload = async ()=>{
+    data = JSON.parse(reader.result);
+    await save();
+    renderAuthors();
+};
+reader.readAsText(file);
+}
+
+// ---------- AUTHORS ----------
+function renderAuthors(){
+let list = document.getElementById('authorsList');
+list.innerHTML = '';
+
+data.forEach((a, i)=>{
+let wrap = document.createElement('div');
+
+let name = document.createElement('div');
+name.contentEditable = true;
+name.innerText = a.name;
+name.oninput = ()=>{data[i].name = name.innerText; save();};
+
+let openBtn = document.createElement('button');
+openBtn.innerText = 'Відкрити';
+openBtn.onclick = ()=>selectAuthor(i);
+
+let delBtn = document.createElement('button');
+delBtn.innerText = '🗑';
+delBtn.onclick = ()=>{data.splice(i,1); save(); renderAuthors(); document.getElementById('books').innerHTML='';};
+
+wrap.appendChild(name);
+wrap.appendChild(openBtn);
+wrap.appendChild(delBtn);
+list.appendChild(wrap);
+});
+}
+
+function addAuthor(){
+let name = document.getElementById('authorName').value;
+if(!name) return;
+
+data.push({name, books:[]});
+save();
+renderAuthors();
+document.getElementById('authorName').value='';
+}
+
+function selectAuthor(i){
+currentAuthorIndex = i;
+document.getElementById('currentAuthor').innerText = data[i].name;
+document.getElementById('bookForm').style.display='block';
+renderBooks();
+}
+
+// ---------- BOOKS ----------
+function addBook(){
+let title = document.getElementById('bookTitle').value;
+let year = document.getElementById('bookYear').value;
+let desc = document.getElementById('bookDesc').value;
+
+if(!title) return;
+
+data[currentAuthorIndex].books.push({title, year, desc, notes:[]});
+save();
+renderBooks();
+
+document.getElementById('bookTitle').value='';
+document.getElementById('bookYear').value='';
+document.getElementById('bookDesc').value='';
+}
+
+// ---------- FORMAT ----------
+function format(cmd){document.execCommand(cmd,false,null);} 
+
+function addLink(){
+let url = prompt('Встав URL');
+if(url) document.execCommand('createLink', false, url);
+}
+
+// ---------- NOTES ----------
+function addNote(bookIndex){
+let text = prompt('Нова примітка');
+if(!text) return;
+data[currentAuthorIndex].books[bookIndex].notes.push(text);
+save();
+renderBooks();
+}
+
+function editNote(bookIndex, noteIndex, el){
+data[currentAuthorIndex].books[bookIndex].notes[noteIndex] = el.innerText;
+save();
+}
+
+function deleteNote(bookIndex, noteIndex){
+data[currentAuthorIndex].books[bookIndex].notes.splice(noteIndex,1);
+save();
+renderBooks();
+}
+
+// ---------- BOOKS EDIT ----------
+function editBook(i, field, value){
+data[currentAuthorIndex].books[i][field] = value;
+save();
+}
+
+function deleteBook(i){
+data[currentAuthorIndex].books.splice(i,1);
+save();
+renderBooks();
+}
+
+// ---------- RENDER ----------
+function renderBooks(){
+let container = document.getElementById('books');
+container.innerHTML='';
+
+if(currentAuthorIndex === null) return;
+
+let books = data[currentAuthorIndex].books;
+
+books.forEach((b, i)=>{
+let div = document.createElement('div');
+div.className='book';
+
+let notesHTML = '';
+(b.notes||[]).forEach((n, ni)=>{
+notesHTML += `
+<div class="note">
+<div contenteditable="true" oninput="editNote(${i},${ni},this)">${n}</div>
+<button onclick="deleteNote(${i},${ni})">🗑</button>
+</div>`;
+});
+
+div.innerHTML = `
+<h3 contenteditable="true" oninput="editBook(${i}, 'title', this.innerText)">${b.title}</h3>
+<small contenteditable="true" oninput="editBook(${i}, 'year', this.innerText)">${b.year}</small>
+
+<div class="toolbar">
+<button onclick="format('bold')">B</button>
+<button onclick="format('italic')">I</button>
+<button onclick="format('underline')">U</button>
+<button onclick="format('insertUnorderedList')">•</button>
+<button onclick="addLink()">🔗</button>
+</div>
+
+<div contenteditable="true" oninput="editBook(${i}, 'desc', this.innerHTML)">${b.desc}</div>
+
+<button onclick="addNote(${i})">➕ Примітка</button>
+${notesHTML}
+
+<div class="controls">
+<button onclick="deleteBook(${i})">🗑 Видалити книгу</button>
+</div>
+`;
+
+container.appendChild(div);
+});
+}
+
+// 🚀 START
+init();
+</script>
+
+</body>
+</html>
